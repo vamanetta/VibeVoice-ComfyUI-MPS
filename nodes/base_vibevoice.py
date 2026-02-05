@@ -41,10 +41,20 @@ def get_optimal_device():
         return "cpu"
 
 def get_device_map():
-    """Get device map for model loading"""
+    """Get device map for model loading.
+
+    For CUDA: use device_map="cuda" for accelerate-based loading.
+    For MPS/CPU: return None to skip accelerate's device_map dispatch entirely.
+    Using device_map (even "cpu") triggers accelerate's meta tensor initialization,
+    which breaks VibeVoice's tokenizer __init__ code that calls .item() on tensors
+    created during model construction (e.g. torch.linspace().item()).
+    Returning None makes from_pretrained load weights directly onto CPU without
+    meta tensors. The model is then moved to MPS after loading.
+    """
     device = get_optimal_device()
-    # Note: device_map "auto" might work better for MPS in some cases
-    return device if device != "mps" else "mps"
+    if device == "cuda":
+        return device
+    return None
 
 # Cache for model scanning to avoid repeated scans
 _model_cache = {
